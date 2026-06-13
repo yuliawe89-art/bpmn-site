@@ -1,0 +1,223 @@
+/* ============================================================
+   Готовые шаблоны схем.
+   Каждый шаблон — это функция, возвращающая СВЕЖУЮ копию данных,
+   чтобы изменения одной схемы не влияли на шаблон.
+   ============================================================ */
+(function () {
+  "use strict";
+
+  let _n = 0;
+  const uid = () => "t" + (++_n) + Math.random().toString(36).slice(2, 6);
+
+  // --- помощники для создания элементов ---
+  function box(x, y, w, h, text, type) {
+    return {
+      id: uid(), type: type || "rect", x, y, w, h, text: text || "",
+      fill: "#ffffff", stroke: "#222222", strokeWidth: 1, fontSize: 13,
+    };
+  }
+  function circle(x, y, d, text) {
+    return { id: uid(), type: "circle", x, y, w: d, h: d, text: text || "",
+      fill: "#ffffff", stroke: "#222222", strokeWidth: 1, fontSize: 11 };
+  }
+  function diamond(x, y, d, text) {
+    return { id: uid(), type: "diamond", x, y, w: d, h: d, text: text || "",
+      fill: "#ffffff", stroke: "#222222", strokeWidth: 1, fontSize: 11 };
+  }
+  function label(x, y, w, text, fs) {
+    return { id: uid(), type: "text", x, y, w, h: 24, text,
+      fill: "none", stroke: "none", fontSize: fs || 11 };
+  }
+  function lane(x, y, w, h, text) {
+    return { id: uid(), type: "lane", x, y, w, h, text,
+      fill: "#ffffff", stroke: "#999999", strokeWidth: 1, fontSize: 13 };
+  }
+  function arrow(from, to, lbl, type) {
+    return { id: uid(), type: type || "arrow", from, to,
+      label: lbl || "", stroke: "#222222", strokeWidth: 1, fontSize: 11 };
+  }
+  const S = (id) => ({ shape: id });   // привязка к фигуре
+  const P = (x, y) => ({ x, y });      // свободная точка
+
+  /* ====================== ШАБЛОН 1: BPMN ====================== */
+  function bpmn() {
+    const shapes = [], connectors = [];
+    const LX = 40, LW = 1080, LH = 95;
+    const lanes = [
+      ["Прораб", 40], ["Сметчик", 135], ["Снабженец", 230],
+      ["Руководитель", 325], ["Бухгалтерия", 420], ["Поставщик", 515],
+    ];
+    lanes.forEach(([name, y]) => shapes.push(lane(LX, y, LW, LH, name)));
+
+    // Прораб
+    const start = circle(80, 62, 44, "");
+    const report = box(150, 50, 120, 60, "Сообщает руководству о потребности (звонок)");
+    const accept = box(840, 48, 145, 62, "Приёмка по количеству, подписание документов");
+    const gate = diamond(1000, 56, 46, "Излишки?");
+    const end = circle(1065, 60, 42, "");
+    shapes.push(start, report, accept, gate, end);
+    shapes.push(label(58, 108, 92, "Остатки на исходе", 11));
+    shapes.push(label(1038, 106, 96, "Материалы в производстве", 10));
+    shapes.push(label(905, 12, 210, "да: излишки на площадку другого объекта", 10));
+
+    // Сметчик
+    const names = box(420, 150, 130, 62, "Называет позиции и объёмы по смете (устно)");
+    shapes.push(names);
+
+    // Снабженец
+    const request = box(280, 246, 130, 62, "Запрашивает номенклатуру у сметчика (звонок/встреча)");
+    const survey = box(540, 246, 130, 62, "Выезд в проработку, расчёт количества по спецификации");
+    const order = box(700, 246, 130, 62, "Заказ у знакомого поставщика (без конкурентных процедур)");
+    shapes.push(request, survey, order);
+
+    // Руководитель
+    const assess = box(250, 342, 130, 62, "Оценивает потребность, даёт поручение на закупку");
+    shapes.push(assess);
+
+    // Бухгалтерия
+    const payment = box(740, 436, 120, 60, "Оплата счёта (предоплата)");
+    const onec = box(900, 436, 130, 60, "Проведение документов в 1С");
+    shapes.push(payment, onec);
+
+    // Поставщик
+    const invoice = box(630, 530, 120, 60, "Выставляет счёт, готовит отгрузку");
+    const delivery = box(800, 530, 130, 60, "Доставка материалов на объект");
+    shapes.push(invoice, delivery);
+
+    connectors.push(
+      arrow(S(start.id), S(report.id)),
+      arrow(S(report.id), S(assess.id)),
+      arrow(S(assess.id), S(request.id)),
+      arrow(S(request.id), S(names.id), "устный запрос"),
+      arrow(S(names.id), S(survey.id), "номенклатура, объём"),
+      arrow(S(survey.id), S(order.id)),
+      arrow(S(order.id), S(invoice.id), "заказ"),
+      arrow(S(invoice.id), S(payment.id), "счёт"),
+      arrow(S(payment.id), S(delivery.id), "оплата"),
+      arrow(S(delivery.id), S(accept.id), "поставка"),
+      arrow(S(accept.id), S(onec.id), "документы"),
+      arrow(S(accept.id), S(gate.id)),
+      arrow(S(gate.id), S(end.id), "нет")
+    );
+    return { shapes, connectors };
+  }
+
+  /* ============ ШАБЛОН 2: IDEF0 декомпозиция A1–A5 ============ */
+  function idef0Decomp() {
+    const shapes = [], connectors = [];
+    const W = 130, H = 80;
+    const nodes = [
+      ["A1", "Определить потребность в материалах", 70, 110],
+      ["A2", "Выбрать поставщика и согласовать условия", 230, 200],
+      ["A3", "Закупить и оплатить материалы", 400, 290],
+      ["A4", "Доставить материалы на объект", 560, 380],
+      ["A5", "Принять, хранить и передать в производство", 730, 470],
+    ];
+    const boxes = {};
+    nodes.forEach(([tag, text, x, y]) => {
+      const b = box(x, y, W, H, text);
+      boxes[tag] = b;
+      shapes.push(b);
+      shapes.push(label(x + W - 34, y + H - 14, 30, tag, 12)); // подпись A1..A5
+    });
+
+    // ICOM-помощник: текст подписи + стрелка
+    function control(tag, text) {
+      const b = boxes[tag]; const cx = b.x + b.w / 2;
+      shapes.push(label(cx - 70, b.y - 56, 140, text, 11));
+      connectors.push(arrow(P(cx, b.y - 38), S(b.id)));
+    }
+    function mechanism(tag, text) {
+      const b = boxes[tag]; const cx = b.x + b.w / 2;
+      shapes.push(label(cx - 70, b.y + b.h + 30, 140, text, 11));
+      connectors.push(arrow(P(cx, b.y + b.h + 24), S(b.id)));
+    }
+
+    // Вход слева
+    shapes.push(label(boxes.A1.x - 120, boxes.A1.y + 30, 90, "Потребность", 11));
+    connectors.push(arrow(P(boxes.A1.x - 60, boxes.A1.y + 40), S(boxes.A1.id)));
+
+    // Управление (сверху)
+    control("A1", "Смета, проект");
+    control("A2", "Сложившаяся база поставщиков");
+    control("A3", "Решение руководства");
+    control("A4", "Фактический ход работ");
+    control("A5", "Ответственность прораба");
+
+    // Механизмы (снизу)
+    mechanism("A1", "Сметчик, прораб, снабженец");
+    mechanism("A2", "Снабженец");
+    mechanism("A3", "Руководство, бухгалтерия");
+    mechanism("A4", "Поставщик, наёмный транспорт");
+    mechanism("A5", "Прораб, сторож площадки");
+
+    // Связи между блоками
+    connectors.push(
+      arrow(S(boxes.A1.id), S(boxes.A2.id), "Устная заявка"),
+      arrow(S(boxes.A2.id), S(boxes.A3.id), "Выбранный поставщик, счёт"),
+      arrow(S(boxes.A3.id), S(boxes.A4.id), "Оплаченный заказ"),
+      arrow(S(boxes.A4.id), S(boxes.A5.id), "Материалы на объекте")
+    );
+
+    // Выходы A5 (справа)
+    const a5 = boxes.A5, rx = a5.x + a5.w + 120;
+    shapes.push(label(rx, a5.y + 8, 130, "Ресурсы в производстве", 11));
+    shapes.push(label(rx, a5.y + a5.h - 26, 150, "Излишки на площадках других объектов", 11));
+    connectors.push(
+      arrow(S(a5.id), P(rx, a5.y + 16)),
+      arrow(S(a5.id), P(rx, a5.y + a5.h - 16))
+    );
+
+    return { shapes, connectors };
+  }
+
+  /* ============== ШАБЛОН 3: IDEF0 контекст A0 ============== */
+  function idef0Context() {
+    const shapes = [], connectors = [];
+    const b = box(310, 210, 360, 150,
+      "Обеспечить строительное производство материально-техническими ресурсами");
+    shapes.push(b);
+    shapes.push(label(b.x + b.w - 36, b.y + b.h - 16, 30, "A0", 13));
+
+    const cx = b.x + b.w / 2;
+
+    // Входы (слева)
+    [["Потребность производства в материалах", b.y + 45],
+     ["Материальные ресурсы поставщиков", b.y + 100]].forEach(([t, y]) => {
+      shapes.push(label(b.x - 175, y - 8, 150, t, 11));
+      connectors.push(arrow(P(b.x - 70, y), S(b.id)));
+    });
+
+    // Управление (сверху)
+    [["Проектная и сметная документация", b.x + 70],
+     ["Договор подряда, график работ", cx],
+     ["Нормативные требования", b.x + b.w - 70]].forEach(([t, x]) => {
+      shapes.push(label(x - 75, b.y - 80, 150, t, 11));
+      connectors.push(arrow(P(x, b.y - 50), S(b.id)));
+    });
+
+    // Выходы (справа)
+    [["Объект, укомплектованный ресурсами", b.y + 45],
+     ["Первичные учётные документы", b.y + 80],
+     ["Остатки материалов на хранении", b.y + 115]].forEach(([t, y]) => {
+      shapes.push(label(b.x + b.w + 80, y - 8, 160, t, 11));
+      connectors.push(arrow(S(b.id), P(b.x + b.w + 70, y)));
+    });
+
+    // Механизмы (снизу)
+    [["Снабженец, сметчик, прорабы", b.x + 70],
+     ["Руководство", cx],
+     ["1С, ГРАНД-Смета, арендованный транспорт", b.x + b.w - 70]].forEach(([t, x]) => {
+      shapes.push(label(x - 75, b.y + b.h + 55, 150, t, 11));
+      connectors.push(arrow(P(x, b.y + b.h + 50), S(b.id)));
+    });
+
+    return { shapes, connectors };
+  }
+
+  window.TEMPLATES = {
+    bpmn,
+    "idef0-decomp": idef0Decomp,
+    "idef0-context": idef0Context,
+  };
+})();
